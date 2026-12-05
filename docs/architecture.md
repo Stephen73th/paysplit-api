@@ -22,21 +22,29 @@
 
 ```
 VerificationProvider (port)
-  └── DojahAdapter / SmileIdAdapter / PersonaAdapter
+  ├── DojahAdapter (written, pending live credentials and testing)
+  ├── MockVerificationAdapter (implemented, active sandbox)
+  └── SmileIdAdapter / PersonaAdapter (planned)
 
 PaymentProvider (port)
-  └── PaystackAdapter / FlutterwaveAdapter
+  ├── PaystackAdapter (written, pending live credentials and testing)
+  ├── MockPaymentAdapter (implemented, active sandbox)
+  └── FlutterwaveAdapter (planned)
 ```
 
 Core modules (ledger, splits, rules) never import provider SDKs.
 
+Mock adapters are used only when `ALLOW_MOCK_PROVIDERS=true` (default outside production; must be set explicitly in production). Mock KYC approves without checking and mock payments move no money, so mock mode is for testing only.
+
 ## Security checklist
 
-- [ ] JWT access + refresh tokens
-- [ ] Password hashing (bcrypt, cost 12+)
-- [ ] Rate limiting on auth endpoints
-- [ ] Input validation (Zod) on every route
-- [ ] Secrets only in env / secret manager
-- [ ] Audit log for sensitive actions
-- [ ] No PII in application logs
-- [ ] Helmet + CORS properly configured
+- [x] JWT access + refresh tokens
+- [x] Password hashing (bcrypt)
+- [x] Rate limiting on auth endpoints
+- [x] Input validation (Zod) on every route
+- [x] Secrets only in env / secret manager
+- [x] Audit log for sensitive actions
+- [ ] No PII in application logs (to be reviewed)
+- [x] Helmet in place
+- [ ] CORS restricted to known origins in production (currently defaults to `*`)
+- [ ] Provider webhooks verified against live services (pending credentials)
