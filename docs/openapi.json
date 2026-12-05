@@ -1,0 +1,625 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "PaySplit API",
+    "version": "1.0.0",
+    "description": "Secure salary-splitting backend API and engine with KYC verification, dedicated virtual salary accounts, double-entry ledger, automated split rules, and external payouts."
+  },
+  "servers": [
+    { "url": "http://localhost:3000", "description": "Local development" }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": false },
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": { "type": "string" },
+              "message": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": ["System"],
+        "summary": "Health check and database status",
+        "responses": { "200": { "description": "API and database health status" } }
+      }
+    },
+    "/api/v1/auth/register": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Register a new user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["firstName", "lastName", "email", "password"],
+                "properties": {
+                  "firstName": { "type": "string", "example": "Ada" },
+                  "lastName": { "type": "string", "example": "Okafor" },
+                  "email": { "type": "string", "format": "email", "example": "ada@example.com" },
+                  "password": { "type": "string", "example": "StrongPass123" },
+                  "phone": { "type": "string", "example": "+2348012345678" },
+                  "country": { "type": "string", "example": "NG" },
+                  "expectedSalaryDay": { "type": "integer", "minimum": 1, "maximum": 31, "example": 25 }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "201": { "description": "User created" }, "409": { "description": "Email already exists" } }
+      }
+    },
+    "/api/v1/auth/verify-email/{token}": {
+      "get": {
+        "tags": ["Auth"],
+        "summary": "Verify email address using token",
+        "parameters": [{ "name": "token", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Email verified" } }
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Login and receive access + refresh JWTs",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password"],
+                "properties": {
+                  "email": { "type": "string", "example": "ada@example.com" },
+                  "password": { "type": "string", "example": "StrongPass123" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Authenticated" }, "401": { "description": "Invalid credentials" } }
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Rotate refresh token and get new access + refresh tokens",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["refreshToken"],
+                "properties": { "refreshToken": { "type": "string" } }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Tokens rotated" } }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Revoke refresh token",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["refreshToken"],
+                "properties": { "refreshToken": { "type": "string" } }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Logged out" } }
+      }
+    },
+    "/api/v1/auth/forgot-password": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Request password reset token",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "type": "object", "required": ["email"], "properties": { "email": { "type": "string" } } }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Reset instructions sent if account exists" } }
+      }
+    },
+    "/api/v1/auth/reset-password": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Reset password using token",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["token", "password"],
+                "properties": { "token": { "type": "string" }, "password": { "type": "string" } }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Password reset" } }
+      }
+    },
+    "/api/v1/users/me": {
+      "get": {
+        "tags": ["Users"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Get current user profile",
+        "responses": { "200": { "description": "User profile" } }
+      },
+      "patch": {
+        "tags": ["Users"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Update current user profile (e.g. expectedSalaryDay)",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "firstName": { "type": "string" },
+                  "lastName": { "type": "string" },
+                  "phone": { "type": "string" },
+                  "country": { "type": "string" },
+                  "expectedSalaryDay": { "type": "integer", "minimum": 1, "maximum": 31 }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Profile updated" } }
+      }
+    },
+    "/api/v1/users/me/audit-logs": {
+      "get": {
+        "tags": ["Users"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "List authenticated user's audit logs",
+        "responses": { "200": { "description": "Audit logs" } }
+      }
+    },
+    "/api/v1/kyc/start": {
+      "post": {
+        "tags": ["KYC"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Submit NIN/BVN + liveness for KYC verification",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["idType", "idNumber"],
+                "properties": {
+                  "idType": { "type": "string", "enum": ["NIN", "BVN", "PASSPORT", "NATIONAL_ID"] },
+                  "idNumber": { "type": "string", "example": "12345678901" },
+                  "livenessToken": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "KYC verification initiated/completed" } }
+      }
+    },
+    "/api/v1/kyc/status": {
+      "get": {
+        "tags": ["KYC"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Get current KYC verification status",
+        "responses": { "200": { "description": "KYC status" } }
+      }
+    },
+    "/api/v1/kyc/webhook": {
+      "post": {
+        "tags": ["KYC"],
+        "summary": "Dojah KYC webhook callback",
+        "responses": { "200": { "description": "Webhook processed" } }
+      }
+    },
+    "/api/v1/payments/salary-account": {
+      "post": {
+        "tags": ["Payments"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Provision a dedicated virtual salary account",
+        "responses": { "201": { "description": "Virtual account created" }, "200": { "description": "Already provisioned" } }
+      },
+      "get": {
+        "tags": ["Payments"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Get salary account details and live ledger balance",
+        "responses": { "200": { "description": "Salary account" } }
+      }
+    },
+    "/api/v1/payments/simulate-salary": {
+      "post": {
+        "tags": ["Payments"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Sandbox helper: credit test salary (kobo) and optionally run split",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["amountMinor"],
+                "properties": {
+                  "amountMinor": { "type": "integer", "example": 60000000, "description": "₦600,000 in kobo" },
+                  "cycleKey": { "type": "string", "example": "2026-12" },
+                  "autoSplit": { "type": "boolean", "default": true }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "201": { "description": "Salary credited and split executed" } }
+      }
+    },
+    "/api/v1/payments/webhooks/paystack": {
+      "post": {
+        "tags": ["Payments"],
+        "summary": "Paystack webhook for pay-ins and transfer updates (HMAC-SHA512 verified)",
+        "responses": { "200": { "description": "Webhook processed" } }
+      }
+    },
+    "/api/v1/wallets": {
+      "get": {
+        "tags": ["Wallets"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "List savings wallets with ledger balances",
+        "responses": { "200": { "description": "Wallets list" } }
+      },
+      "post": {
+        "tags": ["Wallets"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Create a savings wallet",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                  "name": { "type": "string", "example": "Emergency Savings" },
+                  "category": { "type": "string", "example": "savings" },
+                  "targetMinor": { "type": "integer", "example": 200000000 }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "201": { "description": "Wallet created" } }
+      }
+    },
+    "/api/v1/wallets/{id}": {
+      "get": {
+        "tags": ["Wallets"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Get wallet by ID",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Wallet details" } }
+      },
+      "patch": {
+        "tags": ["Wallets"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Update wallet",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Wallet updated" } }
+      },
+      "delete": {
+        "tags": ["Wallets"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Deactivate wallet",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Wallet deactivated" } }
+      }
+    },
+    "/api/v1/beneficiaries/banks": {
+      "get": {
+        "tags": ["Beneficiaries"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "List supported Nigerian banks",
+        "responses": { "200": { "description": "Banks list" } }
+      }
+    },
+    "/api/v1/beneficiaries/resolve-account": {
+      "post": {
+        "tags": ["Beneficiaries"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Resolve bank account holder name",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["accountNumber", "bankCode"],
+                "properties": {
+                  "accountNumber": { "type": "string", "example": "0123456789" },
+                  "bankCode": { "type": "string", "example": "058" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Resolved account" } }
+      }
+    },
+    "/api/v1/beneficiaries": {
+      "get": {
+        "tags": ["Beneficiaries"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "List beneficiaries",
+        "responses": { "200": { "description": "Beneficiaries list" } }
+      },
+      "post": {
+        "tags": ["Beneficiaries"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Add a transfer beneficiary",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name", "accountNumber", "bankCode"],
+                "properties": {
+                  "name": { "type": "string", "example": "Mother" },
+                  "category": { "type": "string", "example": "family" },
+                  "accountNumber": { "type": "string", "example": "0123456789" },
+                  "bankCode": { "type": "string", "example": "058" },
+                  "bankName": { "type": "string", "example": "GTBank" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "201": { "description": "Beneficiary created" } }
+      }
+    },
+    "/api/v1/beneficiaries/{id}": {
+      "get": {
+        "tags": ["Beneficiaries"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Get beneficiary by ID",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Beneficiary" } }
+      },
+      "patch": {
+        "tags": ["Beneficiaries"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Update beneficiary",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Beneficiary updated" } }
+      },
+      "delete": {
+        "tags": ["Beneficiaries"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Deactivate beneficiary",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Beneficiary deactivated" } }
+      }
+    },
+    "/api/v1/split-rules": {
+      "get": {
+        "tags": ["Split Rules"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "List split rules ordered by priority",
+        "responses": { "200": { "description": "Split rules" } }
+      },
+      "post": {
+        "tags": ["Split Rules"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Create a split rule (FIXED minor units or PERCENTAGE 1-100)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["type", "value"],
+                "properties": {
+                  "walletId": { "type": "string" },
+                  "beneficiaryId": { "type": "string" },
+                  "type": { "type": "string", "enum": ["FIXED", "PERCENTAGE"] },
+                  "value": { "type": "integer", "example": 10000000 },
+                  "priority": { "type": "integer", "example": 1 }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "201": { "description": "Rule created" } }
+      }
+    },
+    "/api/v1/split-rules/preview": {
+      "post": {
+        "tags": ["Split Rules"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Dry-run preview of how an amount would be split",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["amountMinor"],
+                "properties": { "amountMinor": { "type": "integer", "example": 60000000 } }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Preview breakdown" } }
+      }
+    },
+    "/api/v1/split-rules/{id}": {
+      "get": {
+        "tags": ["Split Rules"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Get split rule by ID",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Split rule" } }
+      },
+      "patch": {
+        "tags": ["Split Rules"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Update split rule",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Split rule updated" } }
+      },
+      "delete": {
+        "tags": ["Split Rules"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Delete split rule",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Split rule deleted" } }
+      }
+    },
+    "/api/v1/splits": {
+      "get": {
+        "tags": ["Splits"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "List split executions",
+        "responses": { "200": { "description": "Split executions" } }
+      }
+    },
+    "/api/v1/splits/run-now": {
+      "post": {
+        "tags": ["Splits"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Manually run split against current salary account balance",
+        "responses": { "200": { "description": "Split executed" } }
+      }
+    },
+    "/api/v1/splits/{id}": {
+      "get": {
+        "tags": ["Splits"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Get split execution details",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Execution details" } }
+      }
+    },
+    "/api/v1/splits/{id}/retry": {
+      "post": {
+        "tags": ["Splits"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Retry failed or partial split execution",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Retry executed" } }
+      }
+    },
+    "/api/v1/ledger/balances": {
+      "get": {
+        "tags": ["Ledger"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Get derived ledger balances for salary account and wallets",
+        "responses": { "200": { "description": "Balances summary" } }
+      }
+    },
+    "/api/v1/ledger/entries": {
+      "get": {
+        "tags": ["Ledger"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "List double-entry ledger lines",
+        "responses": { "200": { "description": "Ledger entries" } }
+      }
+    },
+    "/api/v1/ledger/transactions": {
+      "get": {
+        "tags": ["Ledger"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "List transactions",
+        "responses": { "200": { "description": "Transactions" } }
+      }
+    },
+    "/api/v1/ledger/transactions/{id}": {
+      "get": {
+        "tags": ["Ledger"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Get transaction receipt with ledger entries",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Transaction details" } }
+      }
+    },
+    "/api/v1/admin/users": {
+      "get": {
+        "tags": ["Admin"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Admin: list users",
+        "responses": { "200": { "description": "Users list" }, "403": { "description": "Admin required" } }
+      }
+    },
+    "/api/v1/admin/users/{id}/kyc": {
+      "patch": {
+        "tags": ["Admin"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Admin: approve or reject user KYC",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "KYC updated" } }
+      }
+    },
+    "/api/v1/admin/executions": {
+      "get": {
+        "tags": ["Admin"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Admin: list all split executions",
+        "responses": { "200": { "description": "Executions" } }
+      }
+    },
+    "/api/v1/admin/transactions": {
+      "get": {
+        "tags": ["Admin"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Admin: list all transactions",
+        "responses": { "200": { "description": "Transactions" } }
+      }
+    },
+    "/api/v1/admin/audit-logs": {
+      "get": {
+        "tags": ["Admin"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Admin: list audit logs",
+        "responses": { "200": { "description": "Audit logs" } }
+      }
+    },
+    "/api/v1/admin/scheduler/run": {
+      "post": {
+        "tags": ["Admin"],
+        "security": [{ "bearerAuth": [] }],
+        "summary": "Admin: manually trigger daily scheduled split cycle",
+        "responses": { "200": { "description": "Scheduler cycle summary" } }
+      }
+    }
+  }
+}

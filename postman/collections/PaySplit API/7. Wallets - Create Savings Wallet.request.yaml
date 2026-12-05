@@ -1,0 +1,21 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/wallets"
+method: POST
+headers:
+  Content-Type: application/json
+  Authorization: Bearer {{accessToken}}
+body:
+  type: text
+  content: |-
+    {
+      "name": "Emergency Savings",
+      "category": "savings",
+      "targetMinor": 200000000
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const res = pm.response.json();
+      if (res?.data?.id) { pm.collectionVariables.set('walletId', res.data.id); }
+    language: text/javascript
+order: 7000

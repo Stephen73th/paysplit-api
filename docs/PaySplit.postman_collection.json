@@ -1,0 +1,229 @@
+{
+  "info": {
+    "name": "PaySplit API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "End-to-end collection for the PaySplit salary-splitting backend API."
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000" },
+    { "key": "accessToken", "value": "" },
+    { "key": "refreshToken", "value": "" },
+    { "key": "verificationToken", "value": "" },
+    { "key": "walletId", "value": "" },
+    { "key": "beneficiaryId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Health Check",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/health"
+      }
+    },
+    {
+      "name": "2. Auth - Register",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const res = pm.response.json();",
+              "if (res?.data?.verificationToken) { pm.collectionVariables.set('verificationToken', res.data.verificationToken); }"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/v1/auth/register",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"firstName\": \"Ada\",\n  \"lastName\": \"Okafor\",\n  \"email\": \"ada@example.com\",\n  \"password\": \"StrongPass123\",\n  \"phone\": \"+2348012345678\",\n  \"country\": \"NG\",\n  \"expectedSalaryDay\": 25\n}"
+        }
+      }
+    },
+    {
+      "name": "3. Auth - Verify Email",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/auth/verify-email/{{verificationToken}}"
+      }
+    },
+    {
+      "name": "4. Auth - Login",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const res = pm.response.json();",
+              "if (res?.data?.accessToken) { pm.collectionVariables.set('accessToken', res.data.accessToken); }",
+              "if (res?.data?.refreshToken) { pm.collectionVariables.set('refreshToken', res.data.refreshToken); }"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/v1/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"ada@example.com\",\n  \"password\": \"StrongPass123\"\n}"
+        }
+      }
+    },
+    {
+      "name": "5. KYC - Submit NIN",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+        ],
+        "url": "{{baseUrl}}/api/v1/kyc/start",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"idType\": \"NIN\",\n  \"idNumber\": \"12345678901\"\n}"
+        }
+      }
+    },
+    {
+      "name": "6. Payments - Provision Salary Account",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/api/v1/payments/salary-account"
+      }
+    },
+    {
+      "name": "7. Wallets - Create Savings Wallet",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const res = pm.response.json();",
+              "if (res?.data?.id) { pm.collectionVariables.set('walletId', res.data.id); }"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+        ],
+        "url": "{{baseUrl}}/api/v1/wallets",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Emergency Savings\",\n  \"category\": \"savings\",\n  \"targetMinor\": 200000000\n}"
+        }
+      }
+    },
+    {
+      "name": "8. Beneficiaries - Create Mother",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const res = pm.response.json();",
+              "if (res?.data?.id) { pm.collectionVariables.set('beneficiaryId', res.data.id); }"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+        ],
+        "url": "{{baseUrl}}/api/v1/beneficiaries",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Mother\",\n  \"category\": \"family\",\n  \"accountNumber\": \"0123456789\",\n  \"bankCode\": \"058\",\n  \"bankName\": \"GTBank\"\n}"
+        }
+      }
+    },
+    {
+      "name": "9. Split Rules - Fixed 100k to Mother",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+        ],
+        "url": "{{baseUrl}}/api/v1/split-rules",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"beneficiaryId\": \"{{beneficiaryId}}\",\n  \"type\": \"FIXED\",\n  \"value\": 10000000,\n  \"priority\": 1\n}"
+        }
+      }
+    },
+    {
+      "name": "10. Split Rules - 20% to Savings Wallet",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+        ],
+        "url": "{{baseUrl}}/api/v1/split-rules",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"walletId\": \"{{walletId}}\",\n  \"type\": \"PERCENTAGE\",\n  \"value\": 20,\n  \"priority\": 2\n}"
+        }
+      }
+    },
+    {
+      "name": "11. Split Rules - Preview 600k Salary",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+        ],
+        "url": "{{baseUrl}}/api/v1/split-rules/preview",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"amountMinor\": 60000000\n}"
+        }
+      }
+    },
+    {
+      "name": "12. Payments - Simulate 600k Salary Deposit & Auto-Split",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+        ],
+        "url": "{{baseUrl}}/api/v1/payments/simulate-salary",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"amountMinor\": 60000000,\n  \"cycleKey\": \"2026-12\",\n  \"autoSplit\": true\n}"
+        }
+      }
+    },
+    {
+      "name": "13. Ledger - Check Balances",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/api/v1/ledger/balances"
+      }
+    },
+    {
+      "name": "14. Ledger - List Transactions",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+        "url": "{{baseUrl}}/api/v1/ledger/transactions"
+      }
+    }
+  ]
+}

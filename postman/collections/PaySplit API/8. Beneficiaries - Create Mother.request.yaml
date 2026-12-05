@@ -1,0 +1,23 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/beneficiaries"
+method: POST
+headers:
+  Content-Type: application/json
+  Authorization: Bearer {{accessToken}}
+body:
+  type: text
+  content: |-
+    {
+      "name": "Mother",
+      "category": "family",
+      "accountNumber": "0123456789",
+      "bankCode": "058",
+      "bankName": "GTBank"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const res = pm.response.json();
+      if (res?.data?.id) { pm.collectionVariables.set('beneficiaryId', res.data.id); }
+    language: text/javascript
+order: 8000

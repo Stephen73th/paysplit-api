@@ -1,0 +1,16 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/split-rules"
+method: POST
+headers:
+  Content-Type: application/json
+  Authorization: Bearer {{accessToken}}
+body:
+  type: text
+  content: |-
+    {
+      "beneficiaryId": "{{beneficiaryId}}",
+      "type": "FIXED",
+      "value": 10000000,
+      "priority": 1
+    }
+order: 9000

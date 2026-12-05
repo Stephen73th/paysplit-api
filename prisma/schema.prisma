@@ -1,0 +1,256 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum KycStatus {
+  PENDING
+  IN_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum TransactionStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  RETRYING
+}
+
+enum SplitStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  PARTIAL
+  FAILED
+}
+
+enum LedgerEntryType {
+  DEBIT
+  CREDIT
+}
+
+enum AccountType {
+  SALARY
+  WALLET
+  EXTERNAL
+  SYSTEM
+}
+
+enum RuleType {
+  FIXED
+  PERCENTAGE
+}
+
+model User {
+  id                String    @id @default(cuid())
+  email             String    @unique
+  passwordHash      String
+  firstName         String
+  lastName          String
+  phone             String?
+  country           String    @default("NG")
+  role              Role      @default(USER)
+  emailVerified     Boolean   @default(false)
+  emailVerifyToken  String?
+  resetToken        String?
+  resetTokenExpires DateTime?
+  kycStatus         KycStatus @default(PENDING)
+  kycProviderRef    String?   // external provider reference
+  expectedSalaryDay Int?      // 1-31
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  salaryAccount     SalaryAccount?
+  wallets           Wallet[]
+  beneficiaries     Beneficiary[]
+  splitRules        SplitRule[]
+  splitExecutions   SplitExecution[]
+  ledgerEntries     LedgerEntry[]
+  transactions      Transaction[]
+  auditLogs         AuditLog[]
+  refreshTokens     RefreshToken[]
+
+  @@index([email])
+  @@index([kycStatus])
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model SalaryAccount {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  provider        String   // paystack, flutterwave, etc.
+  providerRef     String   // dedicated virtual account id
+  accountNumber   String
+  bankName        String
+  accountName     String
+  currency        String   @default("NGN")
+  balanceMinor    BigInt   @default(0) // derived from ledger in practice
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([providerRef])
+}
+
+model Wallet {
+  id            String   @id @default(cuid())
+  userId        String
+  name          String
+  category      String?
+  targetMinor   BigInt?  // optional savings target
+  balanceMinor  BigInt   @default(0)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user          User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  splitRule     SplitRule?
+
+  @@index([userId])
+}
+
+model Beneficiary {
+  id            String   @id @default(cuid())
+  userId        String
+  name          String
+  category      String?
+  accountNumber String
+  bankCode      String
+  bankName      String?
+  recipientCode String?  // provider transfer recipient code (e.g. Paystack RCP_xxx)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user          User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  splitRule     SplitRule?
+
+  @@index([userId])
+}
+
+model SplitRule {
+  id              String   @id @default(cuid())
+  userId          String
+  walletId        String?  @unique
+  beneficiaryId   String?  @unique
+  type            RuleType
+  value           Int      // fixed amount in minor units OR percentage (1-100)
+  priority        Int      @default(0) // lower = higher priority
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  wallet          Wallet?      @relation(fields: [walletId], references: [id])
+  beneficiary     Beneficiary? @relation(fields: [beneficiaryId], references: [id])
+
+  @@index([userId, isActive])
+}
+
+model SplitExecution {
+  id              String      @id @default(cuid())
+  userId          String
+  cycleKey        String      // e.g. "2026-12" – used for idempotency
+  status          SplitStatus @default(PENDING)
+  totalInMinor    BigInt
+  totalOutMinor   BigInt      @default(0)
+  remainderMinor  BigInt      @default(0)
+  triggeredBy     String      // "SCHEDULER" | "MANUAL" | "WEBHOOK"
+  startedAt       DateTime?
+  completedAt     DateTime?
+  errorMessage    String?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions    Transaction[]
+
+  @@unique([userId, cycleKey]) // prevent double-run for same cycle
+  @@index([userId, status])
+}
+
+model Transaction {
+  id                String            @id @default(cuid())
+  userId            String
+  splitExecutionId  String?
+  type              String            // SALARY_IN, WALLET_CREDIT, TRANSFER_OUT, etc.
+  status            TransactionStatus @default(PENDING)
+  amountMinor       BigInt
+  currency          String            @default("NGN")
+  description       String?
+  provider          String?
+  providerRef       String?           // external transfer id
+  idempotencyKey    String            @unique
+  metadata          Json?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  user              User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  splitExecution    SplitExecution?  @relation(fields: [splitExecutionId], references: [id])
+  ledgerEntries     LedgerEntry[]
+
+  @@index([userId, createdAt])
+  @@index([providerRef])
+  @@index([idempotencyKey])
+}
+
+model LedgerEntry {
+  id              String          @id @default(cuid())
+  userId          String
+  transactionId   String
+  accountType     AccountType
+  accountId       String          // salaryAccountId | walletId | "EXTERNAL:..." 
+  entryType       LedgerEntryType
+  amountMinor     BigInt          // always positive
+  balanceAfter    BigInt?         // optional snapshot
+  description     String?
+  createdAt       DateTime        @default(now())
+
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transaction     Transaction     @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+
+  @@index([userId, accountType, accountId])
+  @@index([transactionId])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  userId      String?
+  action      String
+  resource    String?
+  resourceId  String?
+  ip          String?
+  userAgent   String?
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  user        User?    @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
+  @@index([action])
+}

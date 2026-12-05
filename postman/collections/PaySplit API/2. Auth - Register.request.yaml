@@ -1,0 +1,24 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/auth/register"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "firstName": "Ada",
+      "lastName": "Okafor",
+      "email": "ada@example.com",
+      "password": "StrongPass123",
+      "phone": "+2348012345678",
+      "country": "NG",
+      "expectedSalaryDay": 25
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const res = pm.response.json();
+      if (res?.data?.verificationToken) { pm.collectionVariables.set('verificationToken', res.data.verificationToken); }
+    language: text/javascript
+order: 2000

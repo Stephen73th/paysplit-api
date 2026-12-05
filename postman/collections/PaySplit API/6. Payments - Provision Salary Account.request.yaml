@@ -1,0 +1,6 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/payments/salary-account"
+method: POST
+headers:
+  Authorization: Bearer {{accessToken}}
+order: 6000

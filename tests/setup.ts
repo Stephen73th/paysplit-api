@@ -1,0 +1,14 @@
+process.env.NODE_ENV = 'test';
+process.env.PORT = '0';
+process.env.APP_URL = 'http://localhost:3000';
+process.env.DATABASE_URL = 'postgresql://postgres:postgres@localhost:5432/paysplit_test';
+process.env.JWT_ACCESS_SECRET = 'test-access-secret-key-at-least-32-chars-long';
+process.env.JWT_REFRESH_SECRET = 'test-refresh-secret-key-at-least-32-chars-long';
+process.env.PAYSTACK_SECRET_KEY = '';
+process.env.PAYSTACK_PUBLIC_KEY = '';
+process.env.DOJAH_APP_ID = '';
+process.env.DOJAH_SECRET_KEY = '';
+process.env.DOJAH_WEBHOOK_SECRET = '';
+process.env.RESEND_API_KEY = '';
+process.env.SCHEDULER_ENABLED = 'false';
+process.env.ALLOW_MOCK_PROVIDERS = 'true';

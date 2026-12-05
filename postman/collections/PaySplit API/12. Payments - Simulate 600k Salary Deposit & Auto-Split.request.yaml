@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/payments/simulate-salary"
+method: POST
+headers:
+  Content-Type: application/json
+  Authorization: Bearer {{accessToken}}
+body:
+  type: text
+  content: |-
+    {
+      "amountMinor": 60000000,
+      "cycleKey": "2026-12",
+      "autoSplit": true
+    }
+order: 12000

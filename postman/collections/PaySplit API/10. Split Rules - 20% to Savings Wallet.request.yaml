@@ -1,0 +1,16 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/split-rules"
+method: POST
+headers:
+  Content-Type: application/json
+  Authorization: Bearer {{accessToken}}
+body:
+  type: text
+  content: |-
+    {
+      "walletId": "{{walletId}}",
+      "type": "PERCENTAGE",
+      "value": 20,
+      "priority": 2
+    }
+order: 10000

@@ -1,0 +1,9 @@
+$kind: collection
+description: End-to-end collection for the PaySplit salary-splitting backend API.
+variables:
+  baseUrl: http://localhost:3000
+  accessToken: ""
+  refreshToken: ""
+  verificationToken: ""
+  walletId: ""
+  beneficiaryId: ""
