@@ -1,6 +1,11 @@
 import { env } from '../../config/env';
 import { prisma } from '../../infrastructure/database/prisma';
-import { getPaymentProvider, PayInEvent, TransferResult } from '../../infrastructure/providers/payments';
+import {
+  getPaymentProvider,
+  PayInEvent,
+  runWithPaymentFallback,
+  TransferResult,
+} from '../../infrastructure/providers/payments';
 import { AppError, ForbiddenError, NotFoundError } from '../../shared/errors/AppError';
 import { recordAuditLog } from '../../shared/utils/audit';
 import { toMinorBigInt } from '../../shared/utils/money';
@@ -18,19 +23,22 @@ export class PaymentService {
     const user = await prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new NotFoundError('User');
 
-    const provider = getPaymentProvider();
-    const dedicated = await provider.createDedicatedAccount({
-      userId: user.id,
-      email: user.email,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      phone: user.phone ?? undefined,
-    });
+    const { result: dedicated, providerName } = await runWithPaymentFallback(
+      'createDedicatedAccount',
+      (provider) =>
+        provider.createDedicatedAccount({
+          userId: user.id,
+          email: user.email,
+          firstName: user.firstName,
+          lastName: user.lastName,
+          phone: user.phone ?? undefined,
+        })
+    );
 
     const created = await prisma.salaryAccount.create({
       data: {
         userId: user.id,
-        provider: provider.name,
+        provider: providerName,
         providerRef: dedicated.providerRef,
         accountNumber: dedicated.accountNumber,
         bankName: dedicated.bankName,
@@ -45,7 +53,7 @@ export class PaymentService {
       resource: 'SalaryAccount',
       resourceId: created.id,
       metadata: {
-        provider: provider.name,
+        provider: providerName,
         bankName: created.bankName,
         accountLast4: created.accountNumber.slice(-4),
       },

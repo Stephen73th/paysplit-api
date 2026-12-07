@@ -58,6 +58,16 @@ vi.mock('../../src/infrastructure/providers/payments', () => ({
       feeMinor: 1000,
     }),
   }),
+  runWithPaymentFallback: vi.fn().mockResolvedValue({
+    providerName: 'mock-paystack',
+    result: {
+      providerRef: 'mock_trf_unit_1',
+      recipientCode: 'RCP_1',
+      status: 'SUCCESS',
+      amountMinor: 10_000_000,
+      feeMinor: 1000,
+    },
+  }),
 }));
 
 import { splitService } from '../../src/modules/splits/split.service';

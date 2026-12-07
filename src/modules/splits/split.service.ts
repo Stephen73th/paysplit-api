@@ -2,7 +2,7 @@ import { RuleType, SplitStatus } from '@prisma/client';
 import { UNVERIFIED_LIMITS } from '../../config/constants';
 import { prisma } from '../../infrastructure/database/prisma';
 import { emailService } from '../../infrastructure/email/email.service';
-import { getPaymentProvider } from '../../infrastructure/providers/payments';
+import { runWithPaymentFallback } from '../../infrastructure/providers/payments';
 import { AppError, InsufficientFundsError, NotFoundError } from '../../shared/errors/AppError';
 import { recordAuditLog } from '../../shared/utils/audit';
 import { allocateBigInt } from '../../shared/utils/money';
@@ -338,20 +338,30 @@ export class SplitService {
           }
         }
 
-        const provider = getPaymentProvider();
-        const transferResult = await provider.transfer({
-          amountMinor: Number(amountMinor),
-          currency,
-          recipientAccountNumber: beneficiary.accountNumber,
-          recipientBankCode: beneficiary.bankCode,
-          recipientName: beneficiary.name,
-          recipientCode: beneficiary.recipientCode ?? undefined,
-          narration: description,
-          idempotencyKey,
-          metadata: { userId: user.id, executionId, ruleId: rule.id },
-        });
+        const { result: transferResult, providerName } = await runWithPaymentFallback(
+          'transfer',
+          (provider) =>
+            provider.transfer({
+              amountMinor: Number(amountMinor),
+              currency,
+              recipientAccountNumber: beneficiary.accountNumber,
+              recipientBankCode: beneficiary.bankCode,
+              recipientName: beneficiary.name,
+              recipientCode:
+                provider.name === 'mock-paystack'
+                  ? undefined
+                  : beneficiary.recipientCode ?? undefined,
+              narration: description,
+              idempotencyKey,
+              metadata: { userId: user.id, executionId, ruleId: rule.id },
+            })
+        );
 
-        if (transferResult.recipientCode && !beneficiary.recipientCode) {
+        if (
+          transferResult.recipientCode &&
+          providerName !== 'mock-paystack' &&
+          !beneficiary.recipientCode
+        ) {
           await prisma.beneficiary.update({
             where: { id: beneficiary.id },
             data: { recipientCode: transferResult.recipientCode },
@@ -363,7 +373,7 @@ export class SplitService {
             where: { id: tx.id },
             data: {
               status: 'FAILED',
-              provider: provider.name,
+              provider: providerName,
               providerRef: transferResult.providerRef,
               metadata: { message: transferResult.message ?? 'Transfer failed' },
             },
@@ -393,7 +403,7 @@ export class SplitService {
             where: { id: tx.id },
             data: {
               status: transferResult.status,
-              provider: provider.name,
+              provider: providerName,
               providerRef: transferResult.providerRef,
               metadata: {
                 beneficiaryId: beneficiary.id,

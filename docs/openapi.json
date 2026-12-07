@@ -6,6 +6,7 @@
     "description": "Secure salary-splitting backend API and engine with KYC verification, dedicated virtual salary accounts, double-entry ledger, automated split rules, and external payouts."
   },
   "servers": [
+    { "url": "/", "description": "Current server" },
     { "url": "http://localhost:3000", "description": "Local development" }
   ],
   "components": {
