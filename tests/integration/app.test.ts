@@ -111,6 +111,13 @@ describe('API HTTP surface & security middleware', () => {
     });
     expect(badReg.status).toBe(422);
 
+    const badOtp = await invokeApp({
+      method: 'POST',
+      url: '/api/v1/auth/verify-email',
+      body: { email: 'ada@example.com', otp: '123' },
+    });
+    expect(badOtp.status).toBe(422);
+
     const unauth = await invokeApp({ method: 'GET', url: '/api/v1/wallets' });
     expect(unauth.status).toBe(401);
 

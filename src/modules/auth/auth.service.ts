@@ -45,7 +45,8 @@ export class AuthService {
     }
 
     const passwordHash = await bcrypt.hash(data.password, 12);
-    const emailVerifyToken = uuidv4();
+    const otp = String(crypto.randomInt(100000, 1000000));
+    const emailVerifyToken = `${otp}-${uuidv4()}`;
 
     const user = await prisma.user.create({
       data: {
@@ -76,7 +77,8 @@ export class AuthService {
     const emailResult = await emailService.sendVerificationEmail(
       user.email,
       user.firstName,
-      emailVerifyToken
+      emailVerifyToken,
+      otp
     );
     await recordAuditLog({
       userId: user.id,
@@ -94,6 +96,7 @@ export class AuthService {
       ...(exposeSandboxToken
         ? {
             verificationToken: emailVerifyToken,
+            verificationOtp: otp,
             ...(emailResult.error ? { emailWarning: emailResult.error } : {}),
           }
         : {}),
@@ -221,6 +224,44 @@ export class AuthService {
     return { message: 'Email verified successfully' };
   }
 
+  async verifyEmailOtp(email: string, otp: string) {
+    const user = await prisma.user.findUnique({
+      where: { email: email.toLowerCase() },
+    });
+    if (!user) {
+      throw new AppError('Invalid email or OTP', 400, 'INVALID_OTP');
+    }
+    if (user.emailVerified) {
+      return { message: 'Email is already verified' };
+    }
+    if (!user.emailVerifyToken) {
+      throw new AppError('No pending verification code. Request a new one.', 400, 'INVALID_OTP');
+    }
+
+    const storedOtp = user.emailVerifyToken.split('-')[0];
+    if (
+      storedOtp.length !== otp.length ||
+      !crypto.timingSafeEqual(Buffer.from(storedOtp), Buffer.from(otp))
+    ) {
+      throw new AppError('Invalid verification OTP', 400, 'INVALID_OTP');
+    }
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { emailVerified: true, emailVerifyToken: null },
+    });
+
+    await recordAuditLog({
+      userId: user.id,
+      action: 'AUTH_EMAIL_VERIFIED',
+      resource: 'User',
+      resourceId: user.id,
+      metadata: { method: 'OTP' },
+    });
+
+    return { message: 'Email verified successfully' };
+  }
+
   async resendVerification(email: string) {
     const user = await prisma.user.findUnique({
       where: { email: email.toLowerCase() },
@@ -230,7 +271,8 @@ export class AuthService {
       return { message: 'If that account requires verification, an email has been sent.' };
     }
 
-    const emailVerifyToken = uuidv4();
+    const otp = String(crypto.randomInt(100000, 1000000));
+    const emailVerifyToken = `${otp}-${uuidv4()}`;
     await prisma.user.update({
       where: { id: user.id },
       data: { emailVerifyToken },
@@ -239,7 +281,8 @@ export class AuthService {
     const emailResult = await emailService.sendVerificationEmail(
       user.email,
       user.firstName,
-      emailVerifyToken
+      emailVerifyToken,
+      otp
     );
     const exposeSandboxToken = env.NODE_ENV !== 'production' || env.ALLOW_MOCK_PROVIDERS;
 
@@ -249,6 +292,7 @@ export class AuthService {
       ...(exposeSandboxToken
         ? {
             verificationToken: emailVerifyToken,
+            verificationOtp: otp,
             ...(emailResult.error ? { emailWarning: emailResult.error } : {}),
           }
         : {}),

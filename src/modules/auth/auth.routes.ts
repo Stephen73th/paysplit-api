@@ -7,6 +7,7 @@ import {
   loginSchema,
   refreshTokenSchema,
   resendVerificationSchema,
+  verifyEmailOtpSchema,
   forgotPasswordSchema,
   resetPasswordSchema,
 } from './auth.schema';
@@ -43,6 +44,13 @@ router.post(
 router.get(
   '/verify-email/:token',
   authController.verifyEmail.bind(authController)
+);
+
+router.post(
+  '/verify-email',
+  authLimiter,
+  validate(verifyEmailOtpSchema),
+  authController.verifyEmailOtp.bind(authController)
 );
 
 router.post(

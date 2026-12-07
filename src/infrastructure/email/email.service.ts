@@ -74,14 +74,19 @@ export class EmailService {
     }
   }
 
-  async sendVerificationEmail(to: string, firstName: string, token: string) {
+  async sendVerificationEmail(to: string, firstName: string, token: string, otp?: string) {
     const baseUrl = env.APP_URL.replace(/\/$/, '');
     const verifyUrl = `${baseUrl}/api/v1/auth/verify-email/${token}`;
+    const resolvedOtp = otp ?? token.split('-')[0];
     return this.send({
       to,
-      subject: 'Verify your PaySplit account',
-      html: `<p>Hi ${firstName},</p><p>Welcome to PaySplit! Verify your email by opening:</p><p><a href="${verifyUrl}">${verifyUrl}</a></p>`,
-      text: `Hi ${firstName}, verify your PaySplit email: ${verifyUrl}`,
+      subject: `Verify your PaySplit account (Code: ${resolvedOtp})`,
+      html: `<p>Hi ${firstName},</p>
+        <p>Welcome to PaySplit! Your 6-digit email verification OTP is:</p>
+        <h2 style="letter-spacing:4px;">${resolvedOtp}</h2>
+        <p>Or click this link to verify directly:</p>
+        <p><a href="${verifyUrl}">${verifyUrl}</a></p>`,
+      text: `Hi ${firstName}, your PaySplit verification OTP is ${resolvedOtp}. Or verify via link: ${verifyUrl}`,
     });
   }
 

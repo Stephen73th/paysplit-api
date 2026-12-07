@@ -52,6 +52,16 @@ export class AuthController {
     }
   }
 
+  async verifyEmailOtp(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { email, otp } = req.body;
+      const result = await authService.verifyEmailOtp(email, otp);
+      res.status(200).json({ success: true, data: result });
+    } catch (err) {
+      next(err);
+    }
+  }
+
   async resendVerification(req: Request, res: Response, next: NextFunction) {
     try {
       const result = await authService.resendVerification(req.body.email);
