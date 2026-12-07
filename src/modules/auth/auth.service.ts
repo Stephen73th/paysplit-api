@@ -73,7 +73,11 @@ export class AuthService {
       },
     });
 
-    await emailService.sendVerificationEmail(user.email, user.firstName, emailVerifyToken);
+    const emailResult = await emailService.sendVerificationEmail(
+      user.email,
+      user.firstName,
+      emailVerifyToken
+    );
     await recordAuditLog({
       userId: user.id,
       action: 'AUTH_REGISTER',
@@ -81,10 +85,18 @@ export class AuthService {
       resourceId: user.id,
     });
 
+    const exposeSandboxToken = env.NODE_ENV !== 'production' || env.ALLOW_MOCK_PROVIDERS;
+
     return {
       user,
+      emailDelivered: emailResult.delivered,
       message: 'Registration successful. Please verify your email.',
-      ...(env.NODE_ENV !== 'production' ? { verificationToken: emailVerifyToken } : {}),
+      ...(exposeSandboxToken
+        ? {
+            verificationToken: emailVerifyToken,
+            ...(emailResult.error ? { emailWarning: emailResult.error } : {}),
+          }
+        : {}),
     };
   }
 
@@ -224,11 +236,22 @@ export class AuthService {
       data: { emailVerifyToken },
     });
 
-    await emailService.sendVerificationEmail(user.email, user.firstName, emailVerifyToken);
+    const emailResult = await emailService.sendVerificationEmail(
+      user.email,
+      user.firstName,
+      emailVerifyToken
+    );
+    const exposeSandboxToken = env.NODE_ENV !== 'production' || env.ALLOW_MOCK_PROVIDERS;
 
     return {
       message: 'If that account requires verification, an email has been sent.',
-      ...(env.NODE_ENV !== 'production' ? { verificationToken: emailVerifyToken } : {}),
+      emailDelivered: emailResult.delivered,
+      ...(exposeSandboxToken
+        ? {
+            verificationToken: emailVerifyToken,
+            ...(emailResult.error ? { emailWarning: emailResult.error } : {}),
+          }
+        : {}),
     };
   }
 
@@ -250,7 +273,11 @@ export class AuthService {
       data: { resetToken: tokenHash, resetTokenExpires: expiresAt },
     });
 
-    await emailService.sendPasswordResetEmail(user.email, user.firstName, rawToken);
+    const emailResult = await emailService.sendPasswordResetEmail(
+      user.email,
+      user.firstName,
+      rawToken
+    );
     await recordAuditLog({
       userId: user.id,
       action: 'AUTH_PASSWORD_RESET_REQUESTED',
@@ -258,9 +285,17 @@ export class AuthService {
       resourceId: user.id,
     });
 
+    const exposeSandboxToken = env.NODE_ENV !== 'production' || env.ALLOW_MOCK_PROVIDERS;
+
     return {
       message: 'If an account with that email exists, a reset link has been sent.',
-      ...(env.NODE_ENV !== 'production' ? { resetToken: rawToken } : {}),
+      ...(exposeSandboxToken
+        ? {
+            resetToken: rawToken,
+            emailDelivered: emailResult.delivered,
+            ...(emailResult.error ? { emailWarning: emailResult.error } : {}),
+          }
+        : {}),
     };
   }
 

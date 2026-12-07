@@ -35,7 +35,7 @@ const envSchema = z.object({
   PAYSTACK_BASE_URL: z.string().url().default('https://api.paystack.co'),
 
   RESEND_API_KEY: z.string().optional(),
-  EMAIL_FROM: z.string().default('PaySplit <noreply@paysplit.app>'),
+  EMAIL_FROM: z.string().default('PaySplit <onboarding@resend.dev>'),
 
   SCHEDULER_ENABLED: booleanFromEnv,
   ALLOW_MOCK_PROVIDERS: booleanFromEnv,

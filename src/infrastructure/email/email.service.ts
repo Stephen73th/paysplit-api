@@ -8,6 +8,13 @@ interface SendEmailInput {
   text?: string;
 }
 
+export interface SendEmailResult {
+  delivered: boolean;
+  provider: string;
+  id?: string;
+  error?: string;
+}
+
 function hasResendKey(): boolean {
   return Boolean(
     env.RESEND_API_KEY &&
@@ -16,8 +23,18 @@ function hasResendKey(): boolean {
   );
 }
 
+function resolveSenderAddress(): string {
+  if (
+    env.ALLOW_MOCK_PROVIDERS &&
+    (env.EMAIL_FROM.includes('yourdomain.com') || env.EMAIL_FROM.includes('paysplit.app'))
+  ) {
+    return 'PaySplit <onboarding@resend.dev>';
+  }
+  return env.EMAIL_FROM;
+}
+
 export class EmailService {
-  async send(input: SendEmailInput): Promise<{ delivered: boolean; provider: string; id?: string }> {
+  async send(input: SendEmailInput): Promise<SendEmailResult> {
     if (!hasResendKey()) {
       if (env.NODE_ENV !== 'test') {
         console.log(`[EMAIL:SANDBOX] To=${input.to} Subject="${input.subject}"`);
@@ -26,6 +43,7 @@ export class EmailService {
     }
 
     try {
+      const from = resolveSenderAddress();
       const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: {
@@ -33,7 +51,7 @@ export class EmailService {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          from: env.EMAIL_FROM,
+          from,
           to: [input.to],
           subject: input.subject,
           html: input.html,
@@ -44,19 +62,21 @@ export class EmailService {
       if (!res.ok) {
         const body = await res.text();
         console.error('[RESEND_ERROR]', res.status, body);
-        return { delivered: false, provider: 'resend' };
+        return { delivered: false, provider: 'resend', error: body };
       }
 
       const data = (await res.json()) as { id?: string };
       return { delivered: true, provider: 'resend', id: data.id };
     } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unknown email error';
       console.error('[EMAIL_SEND_ERROR]', err);
-      return { delivered: false, provider: 'resend' };
+      return { delivered: false, provider: 'resend', error: message };
     }
   }
 
   async sendVerificationEmail(to: string, firstName: string, token: string) {
-    const verifyUrl = `${env.APP_URL}/api/v1/auth/verify-email/${token}`;
+    const baseUrl = env.APP_URL.replace(/\/$/, '');
+    const verifyUrl = `${baseUrl}/api/v1/auth/verify-email/${token}`;
     return this.send({
       to,
       subject: 'Verify your PaySplit account',
